@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import '../color/colors.dart';
 import 'package:transitrestore/reusable_fuctions.dart';
 import 'sign_in.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -49,12 +47,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
             child: Column(
               children: <Widget>[
 
-                // LOGO
                 logoWidget("assets/icons/logoorig-removebg-preview.png"),
 
                 const SizedBox(height: 20),
 
-                // APP NAME
                 const Text(
                   "TransitRestore",
                   textAlign: TextAlign.center,
@@ -69,7 +65,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 40),
 
-                // NAME
                 reusableTextField(
                   "Enter Name",
                   Icons.person_outline,
@@ -79,7 +74,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 20),
 
-                // EMAIL
                 reusableTextField(
                   "Enter Email",
                   Icons.email_outlined,
@@ -89,7 +83,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 20),
 
-                // PASSWORD
                 reusableTextField(
                   "Enter Password",
                   Icons.lock_outline,
@@ -99,41 +92,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 20),
 
-                // SIGN UP BUTTON
-                signInUpButton(context, false, () async {
-                  try {
-                    UserCredential userCredential = await FirebaseAuth.instance
                         .createUserWithEmailAndPassword(
-                      email: _emailTextController.text.trim(),
-                      password: _passwordTextController.text.trim(),
-                    );
 
-                    await FirebaseFirestore.instance
-                        .collection('users')
-                        .doc(userCredential.user!.uid)
-                        .set({
-                      'username': _nameTextController.text.trim(),
-                      'email': _emailTextController.text.trim(),
-                      'uid': userCredential.user!.uid,
-                    });
 
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("Sign up successful!")),
-                    );
-                    Navigator.pushReplacement(
                       context,
-                      MaterialPageRoute(builder: (context) => const SignInPage()),
                     );
-                  } catch (e) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text("Sign up failed: ${e.toString()}")),
-                    );
-                  }
                 }),
 
-
-
-                signInOption(),
               ],
             ),
           ),
@@ -142,7 +107,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
     );
   }
 
-  // Already have account
   Row signInOption() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,

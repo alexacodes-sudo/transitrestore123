@@ -11,7 +11,6 @@ Image logoWidget(String imageName){
     color: Colors.white,);
 }
 
-//Text Field
 TextField reusableTextField(String text, IconData icon, bool isPasswordType,
   TextEditingController controller) {
   return TextField(
@@ -20,10 +19,7 @@ TextField reusableTextField(String text, IconData icon, bool isPasswordType,
     enableSuggestions: !isPasswordType,
     autocorrect: !isPasswordType,
     cursorColor: Colors.white,
-    style: TextStyle(color: Colors.white),
     decoration: InputDecoration(
-      prefixIcon: Icon(icon,
-      color: Colors.white,
       ),
       labelText: text,
       labelStyle: TextStyle(color: Colors.white70),
@@ -32,8 +28,6 @@ TextField reusableTextField(String text, IconData icon, bool isPasswordType,
       floatingLabelBehavior: FloatingLabelBehavior.never,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(30.0),
-        borderSide: const BorderSide(width: 0, style: BorderStyle.none)
-      )
     ),
     keyboardType: isPasswordType
     ? TextInputType.visiblePassword
