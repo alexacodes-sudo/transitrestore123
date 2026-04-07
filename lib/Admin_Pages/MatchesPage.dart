@@ -1,112 +1,87 @@
 import 'package:flutter/material.dart';
-import '../AppService.dart';
-import '../User_Pages/UserDelivery.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-// ===================== SCREEN =====================
-class MatchesPage extends StatefulWidget {
-  final int? reportId; // optional for Admin homepage
-  const MatchesPage({super.key, this.reportId});
+class MatchesPage extends StatelessWidget {
+  final String reportId;
 
-  @override
-  State<MatchesPage> createState() => _MatchesPageState();
-}
-
-// ===================== STATE =====================
-class _MatchesPageState extends State<MatchesPage> {
-
-  // ===================== MATCH DATA =====================
-  List<Map<String, dynamic>> matchedReports = [];
-
-  @override
-  void initState() {
-    super.initState();
-
-    // ===================== LOAD MATCHES =====================
-    loadMatches();
-  }
-
-  // ===================== FETCH MATCH DATA =====================
-  void loadMatches() async {
-    if (!mounted) return;
-
-    List<Map<String, dynamic>> reports = [];
-
-    // IF REPORT ID EXISTS → GET MATCHES
-    if (widget.reportId != null) {
-      reports = await DataService.getMatchesForUserReport(widget.reportId!);
-    }
-
-    if (!mounted) return;
-
-    setState(() {
-      matchedReports = reports;
-    });
-  }
+  const MatchesPage({super.key, required this.reportId});
 
   @override
   Widget build(BuildContext context) {
+
+    final reportRef = FirebaseFirestore.instance
+        .collection('lost_reports')
+        .doc(reportId);
+
     return Scaffold(
-
-      // ===================== BACKGROUND =====================
-      backgroundColor: Colors.grey[100],
-
-      // ===================== APP BAR =====================
       appBar: AppBar(title: const Text("Matches")),
 
-      // ===================== BODY =====================
-      body: matchedReports.isEmpty
+      body: FutureBuilder<DocumentSnapshot>(
+        future: reportRef.get(),
+        builder: (context, snapshot) {
 
-      // ===================== EMPTY STATE =====================
-          ? const Center(child: Text("No matches found."))
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
 
-      // ===================== MATCH LIST =====================
-          : ListView.builder(
-        itemCount: matchedReports.length,
+          final current =
+          snapshot.data!.data() as Map<String, dynamic>;
 
-        itemBuilder: (context, index) {
+          return StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance
+                .collection('lost_reports')
+                .where('busNumber',
+                isEqualTo: current['busNumber'])
+                .snapshots(),
+            builder: (context, snap) {
 
-          // ===================== GET MATCH DATA =====================
-          final match = matchedReports[index];
+              if (!snap.hasData) {
+                return const Center(
+                    child: CircularProgressIndicator());
+              }
 
-          final user = match['userReport'];
-          final admin = match['adminReport'];
+              final matches = snap.data!.docs
+                  .where((doc) => doc.id != reportId)
+                  .toList();
 
-          return Card(
+              return ListView.builder(
+                itemCount: matches.length,
+                itemBuilder: (context, index) {
 
-            // ===================== CARD DESIGN =====================
-            color: Colors.white,
-            margin: const EdgeInsets.all(10),
+                  final match =
+                  matches[index].data() as Map<String, dynamic>;
 
-            child: ListTile(
+                  return Card(
+                    child: ListTile(
+                      title: Text(match['itemDescription']),
+                      subtitle: Text(
+                          "User: ${match['userEmail']}"),
 
-              // ===================== ITEM TITLE =====================
-              title: Text(admin['kind'] ?? "Item"),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.check,
+                            color: Colors.green),
 
-              // ===================== ITEM DETAILS =====================
-              subtitle: Text(
-                "Color: ${admin['color'] ?? '-'}\n"
-                    "Brand: ${admin['brand'] ?? '-'}\n"
-                    "Bus: ${admin['busPlate'] ?? '-'}",
-              ),
+                        // ✅ APPROVE MATCH
+                        onPressed: () async {
 
-              // ===================== DELIVERY BUTTON =====================
-              trailing: IconButton(
-                icon: const Icon(Icons.local_shipping, color: Colors.blue),
+                          await FirebaseFirestore.instance
+                              .collection('lost_reports')
+                              .doc(reportId)
+                              .update({'status': 'matched'});
 
-                // NAVIGATE TO DELIVERY PAGE
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => UserDeliveryPage(
-                        userReport: user,
-                        adminReport: admin,
+                          await FirebaseFirestore.instance
+                              .collection('lost_reports')
+                              .doc(matches[index].id)
+                              .update({'status': 'matched'});
+
+                          Navigator.pop(context);
+                        },
                       ),
                     ),
                   );
                 },
-              ),
-            ),
+              );
+            },
           );
         },
       ),

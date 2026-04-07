@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import '../AppService.dart'; // Your DB or Firebase service
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'MatchesPage.dart';
-import 'DeliveryPage.dart';
 
-// ===================== SCREEN =====================
 class LostItemsPage extends StatefulWidget {
   const LostItemsPage({super.key});
 
@@ -11,130 +9,201 @@ class LostItemsPage extends StatefulWidget {
   State<LostItemsPage> createState() => _LostItemsPageState();
 }
 
-// ===================== STATE =====================
 class _LostItemsPageState extends State<LostItemsPage> {
 
-  // ===================== DATA STORAGE =====================
-  List<Map<String, dynamic>> lostReports = [];
+  final routeController = TextEditingController();
+  final busController = TextEditingController();
+  final descController = TextEditingController();
 
-  @override
-  void initState() {
-    super.initState();
+  // ===================== MATCHING =====================
+  Future<void> checkMatches(DocumentSnapshot adminReport) async {
+    final adminData = adminReport.data() as Map<String, dynamic>;
 
-    // ===================== LOAD INITIAL DATA =====================
-    loadLostReports();
+    final query = await FirebaseFirestore.instance
+        .collection('lost_reports')
+        .where('status', isEqualTo: 'pending')
+        .get();
+
+    for (var doc in query.docs) {
+      final userData = doc.data();
+
+      String userDesc =
+      (userData['itemDescription'] ?? "").toLowerCase();
+      String adminDesc =
+      (adminData['itemDescription'] ?? "").toLowerCase();
+
+      if (userData['busNumber'] == adminData['busNumber'] &&
+          userData['busRoute'] == adminData['busRoute'] &&
+          (userDesc.contains(adminDesc) ||
+              adminDesc.contains(userDesc))) {
+
+        await doc.reference.update({
+          'status': 'matched',
+          'matchedWith': adminReport.id,
+        });
+      }
+    }
   }
 
-  // ===================== FETCH LOST REPORTS =====================
-  void loadLostReports() async {
+  // ===================== REPORT DIALOG =====================
+  void _showReportDialog() {
+    routeController.clear();
+    busController.clear();
+    descController.clear();
 
-    // GET DATA FROM DATABASE
-    lostReports = await DataService.getUserReports();
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text("Report Found Item"),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: routeController,
+                decoration: const InputDecoration(hintText: "Bus Route"),
+              ),
+              TextField(
+                controller: busController,
+                decoration: const InputDecoration(hintText: "Bus Number"),
+              ),
+              TextField(
+                controller: descController,
+                decoration: const InputDecoration(hintText: "Item Description"),
+              ),
+            ],
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () async {
 
-    // REFRESH UI
-    setState(() {});
+                if (routeController.text.isEmpty ||
+                    busController.text.isEmpty ||
+                    descController.text.isEmpty) return;
+
+                try {
+                  final docRef = await FirebaseFirestore.instance
+                      .collection('lost_reports')
+                      .add({
+                    'busRoute': routeController.text.trim(),
+                    'busNumber': busController.text.trim(),
+                    'itemDescription': descController.text.trim(),
+                    'role': 'admin', // 🔥 important
+                    'status': 'pending',
+                    'createdAt': FieldValue.serverTimestamp(),
+                  });
+
+                  final doc = await docRef.get();
+
+                  // 🔥 RUN MATCHING
+                  await checkMatches(doc);
+
+                  Navigator.pop(context);
+
+                } catch (e) {
+                  print("ERROR: $e");
+                }
+              },
+              child: const Text("Submit"),
+            )
+          ],
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
 
-      // ===================== BACKGROUND =====================
       backgroundColor: Colors.grey[100],
 
-      // ===================== APP BAR =====================
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-
-        // ===================== TITLE (LOGO + NAME) =====================
-        title: Row(
-          children: [
-            Image.asset(
-              "assets/icons/logoorig-removebg-preview.png",
-              height: 35,
-            ),
-            const SizedBox(width: 8),
-            const Text(
-              "TransitRestore",
-              style: TextStyle(color: Colors.black),
-            ),
-          ],
-        ),
-
-        // ===================== ACTIONS (NOTIFICATION + PROFILE) =====================
-        actions: [
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none, color: Colors.black),
-          ),
-
-          Row(
-            children: const [
-              Text("Admin", style: TextStyle(color: Colors.black)),
-              SizedBox(width: 6),
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: Colors.blue,
-                child: Icon(Icons.person, color: Colors.white, size: 18),
-              )
-            ],
-          ),
-
-          const SizedBox(width: 12),
-        ],
+        title: const Text("TransitRestore",
+            style: TextStyle(color: Colors.black)),
       ),
 
-      // ===================== MAIN BODY =====================
-      body: lostReports.isEmpty
+      body: Column(
+        children: [
 
-      // ===================== EMPTY STATE =====================
-          ? const Center(child: Text("No lost item reports yet."))
-
-      // ===================== LIST VIEW =====================
-          : ListView.builder(
-        itemCount: lostReports.length,
-
-        itemBuilder: (context, index) {
-
-          // GET CURRENT REPORT
-          final report = lostReports[index];
-
-          return Card(
-
-            // ===================== CARD DESIGN =====================
-            margin: const EdgeInsets.all(10),
-
-            child: ListTile(
-
-              // ===================== ITEM TITLE =====================
-              title: Text(report['itemKind'] ?? "Item"),
-
-              // ===================== ITEM DETAILS =====================
-              subtitle: Text(
-                "Bus: ${report['busNumber'] ?? '-'} | "
-                    "Date: ${report['date'] ?? '-'}",
-              ),
-
-              // ===================== ACTION BUTTON =====================
-              trailing: IconButton(
-                icon: const Icon(Icons.check_circle, color: Colors.green),
-
-                // NAVIGATE TO MATCHES PAGE
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => MatchesPage(
-                        reportId: report['id'],
-                      ),
-                    ),
-                  );
-                },
-              ),
+          // ✅ REPORT BUTTON
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: ElevatedButton(
+              onPressed: _showReportDialog,
+              child: const Text("Report Found Item"),
             ),
-          );
-        },
+          ),
+
+          // ===================== LIST =====================
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('lost_reports')
+                  .orderBy('createdAt', descending: true)
+                  .snapshots(),
+              builder: (context, snapshot) {
+
+                if (snapshot.connectionState ==
+                    ConnectionState.waiting) {
+                  return const Center(
+                      child: CircularProgressIndicator());
+                }
+
+                if (snapshot.hasError) {
+                  return const Center(child: Text("Error loading"));
+                }
+
+                final reports = snapshot.data!.docs;
+
+                if (reports.isEmpty) {
+                  return const Center(
+                      child: Text("No reports yet."));
+                }
+
+                return ListView.builder(
+                  itemCount: reports.length,
+                  itemBuilder: (context, index) {
+
+                    final report = reports[index];
+
+                    return Card(
+                      margin: const EdgeInsets.all(10),
+                      child: ListTile(
+
+                        title: Text(
+                            report['itemDescription'] ?? "Item"),
+
+                        subtitle: Text(
+                          "Route: ${report['busRoute']}\n"
+                              "Bus: ${report['busNumber']}",
+                        ),
+
+                        trailing: IconButton(
+                          icon: const Icon(Icons.check_circle,
+                              color: Colors.green),
+
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => MatchesPage(
+                                  reportId: report.id,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

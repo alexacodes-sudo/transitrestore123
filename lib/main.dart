@@ -1,11 +1,18 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:transitrestore/Signin&Resgisters/sign_in.dart';
-import 'package:transitrestore/HomePage/adminHomePage.dart';  // <-- import your SQLite admin page
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+import 'Signin&Resgisters/sign_in.dart';
+import 'User_Pages/UserReport.dart';
+import 'User_Pages/WaitingPage.dart';
+import 'User_Pages/UserProfile.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();  // you can still use Firebase for auth if needed
+  await Firebase.initializeApp();
+
+  await FirebaseAuth.instance.signOut();
+
   runApp(const MyApp());
 }
 
@@ -17,13 +24,16 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'TransitRestore',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-      ),
-      // Replace home with SignInPage() or Adminhomepage() for testing
-      home: const SignInPage(),
-      // For testing admin dashboard only:
-      // home: const Adminhomepage(),
+
+      theme: ThemeData.dark(),
+
+      home: const SignInPage(), //ALWAYS START HERE
+
+      routes: {
+        '/home': (context) => const HomeScreen(),
+        '/pending': (context) => const WaitingPage(),
+        '/profile': (context) => const UserProfile(),
+      },
     );
   }
 }

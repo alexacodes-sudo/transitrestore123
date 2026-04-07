@@ -1,61 +1,24 @@
 import 'package:flutter/material.dart';
-import '../AppService.dart'; // make sure this is correct path
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-// ===================== SCREEN =====================
-class Adminprofile extends StatefulWidget {
+class Adminprofile extends StatelessWidget {
   const Adminprofile({super.key});
-
-  @override
-  State<Adminprofile> createState() => _AdminprofileState();
-}
-
-// ===================== STATE =====================
-class _AdminprofileState extends State<Adminprofile> {
-
-  // ===================== COUNT VARIABLES =====================
-  int lost = 0;
-  int match = 0;
-  int delivery = 0;
-
-  @override
-  void initState() {
-    super.initState();
-
-    // ===================== LOAD INITIAL DATA =====================
-    loadCounts();
-  }
-
-  // ===================== LOAD COUNTS FROM DATABASE =====================
-  void loadCounts() async {
-
-    // FETCH COUNTS FROM DATASERVICE
-    lost = await DataService.getLostCount();
-    match = await DataService.getMatchCount();
-    delivery = await DataService.getDeliveryCount();
-
-    // REFRESH UI AFTER FETCH
-    setState(() {});
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
 
-      // ===================== APP BAR =====================
       appBar: AppBar(
         title: const Text("Admin Profile"),
       ),
 
-      // ===================== MAIN BODY =====================
       body: Padding(
-
-        // ===================== PAGE PADDING =====================
         padding: const EdgeInsets.all(20),
 
         child: Column(
           children: [
 
-            // ===================== PROFILE AVATAR =====================
+            // ===================== PROFILE =====================
             const CircleAvatar(
               radius: 40,
               backgroundColor: Colors.blue,
@@ -64,7 +27,6 @@ class _AdminprofileState extends State<Adminprofile> {
 
             const SizedBox(height: 15),
 
-            // ===================== ADMIN NAME =====================
             const Text(
               "Admin",
               style: TextStyle(
@@ -75,29 +37,56 @@ class _AdminprofileState extends State<Adminprofile> {
 
             const SizedBox(height: 30),
 
-            // ===================== LOST ITEMS COUNT =====================
-            ListTile(
-              leading: const Icon(Icons.report),
-              title: const Text("Total Lost Items"),
-              trailing: Text(lost.toString()),
+            // ===================== LOST COUNT =====================
+            streamTile(
+              icon: Icons.report,
+              title: "Total Lost Items",
+              stream: FirebaseFirestore.instance
+                  .collection('lost_reports')
+                  .snapshots(),
             ),
 
-            // ===================== MATCHES COUNT =====================
-            ListTile(
-              leading: const Icon(Icons.compare),
-              title: const Text("Total Matches"),
-              trailing: Text(match.toString()),
+            // ===================== MATCH COUNT =====================
+            streamTile(
+              icon: Icons.compare,
+              title: "Total Matches",
+              stream: FirebaseFirestore.instance
+                  .collection('lost_reports')
+                  .snapshots(),
             ),
 
             // ===================== DELIVERY COUNT =====================
-            ListTile(
-              leading: const Icon(Icons.local_shipping),
-              title: const Text("Delivery Requests"),
-              trailing: Text(delivery.toString()),
+            streamTile(
+              icon: Icons.local_shipping,
+              title: "Delivery Requests",
+              stream: FirebaseFirestore.instance
+                  .collection('deliveries')
+                  .snapshots(),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  // ===================== REAL-TIME TILE =====================
+  Widget streamTile({
+    required IconData icon,
+    required String title,
+    required Stream<QuerySnapshot> stream,
+  }) {
+    return StreamBuilder<QuerySnapshot>(
+      stream: stream,
+      builder: (context, snapshot) {
+
+        int count = snapshot.data?.docs.length ?? 0;
+
+        return ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          trailing: Text(count.toString()),
+        );
+      },
     );
   }
 }

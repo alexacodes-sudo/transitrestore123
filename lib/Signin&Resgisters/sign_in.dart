@@ -70,7 +70,7 @@ class _SignInPageState extends State<SignInPage> {
                 // ===================== LOGO =====================
                 logoWidget("assets/icons/logoorig-removebg-preview.png"),
 
-                const SizedBox(height: 10),
+                const SizedBox(height: 10), //SPACE
 
                 // ===================== APP TITLE =====================
                 const Text(
@@ -108,9 +108,9 @@ class _SignInPageState extends State<SignInPage> {
                     ],
 
                     // ===================== ROLE CHANGE LOGIC =====================
-                    onChanged: (value) {
+                    onChanged: (value) { //EVENT LISTENER CHANGE VALUE
                       setState(() {
-                        selectedRole = value!;
+                        selectedRole = value!; //NOT NULL VALUE
                       });
                     },
                   ),
@@ -191,7 +191,7 @@ class _SignInPageState extends State<SignInPage> {
                     Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => const UserPage(),
+                        builder: (context) => const HomeScreen(),
                       ),
                     );
 

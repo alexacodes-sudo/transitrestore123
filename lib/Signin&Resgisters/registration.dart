@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'package:transitrestore/Signin&Resgisters/roleselection.dart';
 import '../color/colors.dart';
 import 'package:transitrestore/reusable_fuctions.dart';
@@ -16,24 +18,19 @@ class SignUpScreen extends StatefulWidget {
 // ===================== STATE =====================
 class _SignUpScreenState extends State<SignUpScreen> {
 
-  // ===================== CONTROLLERS (INPUT HANDLERS) =====================
+  // ===================== CONTROLLERS =====================
   TextEditingController _nameTextController = TextEditingController();
   TextEditingController _emailTextController = TextEditingController();
   TextEditingController _passwordTextController = TextEditingController();
 
   @override
-  // ===================== MAIN UI BUILD =====================
   Widget build(BuildContext context) {
     return Scaffold(
 
-      // ===================== PAGE BODY =====================
       body: Container(
+        width: double.infinity,
+        height: double.infinity,
 
-        // ===================== DEVICE SCREEN SIZE =====================
-        width: MediaQuery.of(context).size.height,
-        height: MediaQuery.of(context).size.height,
-
-        // ===================== BACKGROUND DESIGN =====================
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -46,11 +43,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
         ),
 
-        // ===================== SCROLLABLE CONTENT =====================
         child: SingleChildScrollView(
           child: Padding(
-
-            // ===================== PAGE PADDING =====================
             padding: EdgeInsets.fromLTRB(
               20,
               MediaQuery.of(context).size.height * 0.15,
@@ -58,7 +52,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
               0,
             ),
 
-            // ===================== MAIN COLUMN =====================
             child: Column(
               children: <Widget>[
 
@@ -67,7 +60,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 20),
 
-                // ===================== APP TITLE =====================
+                // ===================== TITLE =====================
                 const Text(
                   "TransitRestore",
                   textAlign: TextAlign.center,
@@ -82,7 +75,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 40),
 
-                // ===================== NAME INPUT =====================
+                // ===================== NAME =====================
                 reusableTextField(
                   "Enter Name",
                   Icons.person_outline,
@@ -92,7 +85,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 20),
 
-                // ===================== EMAIL INPUT =====================
+                // ===================== EMAIL =====================
                 reusableTextField(
                   "Enter Email",
                   Icons.email_outlined,
@@ -102,7 +95,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 20),
 
-                // ===================== PASSWORD INPUT =====================
+                // ===================== PASSWORD =====================
                 reusableTextField(
                   "Enter Password",
                   Icons.lock_outline,
@@ -113,31 +106,60 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 const SizedBox(height: 20),
 
                 // ===================== SIGN UP BUTTON =====================
-                signInUpButton(context, false, () {
+                signInUpButton(context, false, () async {
 
-                  // ===================== FIREBASE SIGN UP =====================
-                  FirebaseAuth.instance
-                      .createUserWithEmailAndPassword(
-                    email: _emailTextController.text,
-                    password: _passwordTextController.text,
-                  )
+                  // VALIDATION
+                  if (_nameTextController.text.isEmpty ||
+                      _emailTextController.text.isEmpty ||
+                      _passwordTextController.text.isEmpty) {
 
-                  // ===================== SUCCESS =====================
-                      .then((value) {
-                    print("Created New Account");
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("Please fill all fields")),
+                    );
+                    return;
+                  }
 
-                    // NAVIGATE TO ROLE SELECTION
-                    Navigator.push(
+                  try {
+
+                    // CREATE USER
+                    UserCredential userCredential =
+                    await FirebaseAuth.instance
+                        .createUserWithEmailAndPassword(
+                      email: _emailTextController.text.trim(),
+                      password: _passwordTextController.text.trim(),
+                    );
+
+                    // SAVE TO FIRESTORE
+                    await FirebaseFirestore.instance
+                        .collection('users')
+                        .doc(userCredential.user!.uid)
+                        .set({
+                      'name': _nameTextController.text.trim(),
+                      'email': _emailTextController.text.trim(),
+                      'role': 'user',
+                      'createdAt': FieldValue.serverTimestamp(),
+                    });
+
+                    // SUCCESS MESSAGE
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text("Account created successfully")),
+                    );
+
+                    // GO TO ROLE SELECTION
+                    Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(
-                          builder: (context) => Roleselection()),
+                        builder: (context) => Roleselection(),
+                      ),
                     );
-                  })
 
-                  // ===================== ERROR HANDLING =====================
-                      .onError((error, stackTrace) {
-                    print("Error ${error.toString()}");
-                  });
+                  } catch (e) {
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text("Error: $e")),
+                    );
+                  }
                 }),
 
                 // ===================== SIGN IN OPTION =====================
@@ -150,23 +172,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
     );
   }
 
-  // ===================== SIGN IN ROW =====================
+  // ===================== SIGN IN OPTION =====================
   Row signInOption() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
 
-        // TEXT PROMPT
         const Text(
           "Already have an account? ",
           style: TextStyle(color: Colors.white70),
         ),
 
-        // CLICKABLE SIGN IN
         GestureDetector(
           onTap: () {
-
-            // NAVIGATE TO SIGN IN PAGE
             Navigator.push(
               context,
               MaterialPageRoute(
@@ -174,7 +192,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
               ),
             );
           },
-
           child: const Text(
             "Sign In",
             style: TextStyle(

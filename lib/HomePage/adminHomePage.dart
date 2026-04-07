@@ -1,70 +1,30 @@
 import 'package:flutter/material.dart';
-import '../AppService.dart'; // SQLite service
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../Admin_Pages/LostItemPage.dart';
 import '../Admin_Pages/MatchesPage.dart';
 import '../Admin_Pages/DeliveryPage.dart';
 
-// ===================== SCREEN =====================
-class Adminhomepage extends StatefulWidget {
+class Adminhomepage extends StatelessWidget {
   const Adminhomepage({super.key});
-
-  @override
-  State<Adminhomepage> createState() => _AdminhomepageState();
-}
-
-// ===================== STATE =====================
-class _AdminhomepageState extends State<Adminhomepage> {
-
-  // ===================== DATA COUNTS =====================
-  int lostCount = 0;
-  int matchCount = 0;
-  int deliveryCount = 0;
-
-  // ===================== NAVIGATION STATE =====================
-  int currentIndex = 4; // Default selected tab (Admin)
-
-  @override
-  void initState() {
-    super.initState();
-
-    // ===================== INITIAL DATA LOAD =====================
-    loadCounts();
-  }
-
-  // ===================== LOAD COUNTS FROM DATABASE =====================
-  void loadCounts() async {
-    lostCount = await DataService.getLostCount();
-    matchCount = await DataService.getMatchCount();
-    deliveryCount = await DataService.getDeliveryCount();
-
-    // REFRESH UI AFTER FETCHING DATA
-    setState(() {});
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-
-      // ===================== BACKGROUND COLOR =====================
       backgroundColor: Colors.grey[100],
 
-      // ===================== MAIN BODY =====================
       body: SafeArea(
         child: Padding(
-
-          // ===================== PAGE PADDING =====================
           padding: const EdgeInsets.all(16),
 
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
 
-              // ===================== TOP BAR =====================
+              // ===================== HEADER =====================
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-
-                  // ===================== LEFT: LOGO + APP NAME =====================
                   Row(
                     children: [
                       Image.asset(
@@ -82,26 +42,16 @@ class _AdminhomepageState extends State<Adminhomepage> {
                     ],
                   ),
 
-                  // ===================== RIGHT: NOTIFICATION + PROFILE =====================
-                  Row(
+                  const Row(
                     children: [
-                      IconButton(
-                        icon: const Icon(Icons.notifications_none),
-                        onPressed: () {},
-                      ),
-                      const SizedBox(width: 8),
-
-                      // ADMIN PROFILE DISPLAY
-                      Row(
-                        children: const [
-                          Text("Admin"),
-                          SizedBox(width: 6),
-                          CircleAvatar(
-                            radius: 16,
-                            backgroundColor: Colors.blue,
-                            child: Icon(Icons.person, color: Colors.white, size: 18),
-                          ),
-                        ],
+                      Icon(Icons.notifications_none),
+                      SizedBox(width: 8),
+                      Text("Admin"),
+                      SizedBox(width: 6),
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: Colors.blue,
+                        child: Icon(Icons.person, color: Colors.white, size: 18),
                       ),
                     ],
                   ),
@@ -110,53 +60,51 @@ class _AdminhomepageState extends State<Adminhomepage> {
 
               const SizedBox(height: 30),
 
-              // ===================== DASHBOARD TITLE =====================
               const Text(
                 "Admin Dashboard",
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
               ),
 
               const SizedBox(height: 20),
 
-              // ===================== TOP ROW (2 BOXES) =====================
+              // ===================== LOST + MATCH =====================
               Row(
                 children: [
 
-                  // LOST ITEMS BOX
+                  // LOST REPORT COUNT
                   Expanded(
-                    child: dashboardBox(
-                      title: "Lost Item",
-                      count: lostCount,
+                    child: streamBox(
+                      title: "Lost Items",
                       icon: Icons.report,
-
-                      // NAVIGATION TO LOST ITEMS PAGE
+                      stream: FirebaseFirestore.instance
+                          .collection('lost_reports')
+                          .snapshots(),
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const LostItemsPage()),
-                        ).then((_) => loadCounts()); // refresh after return
+                          MaterialPageRoute(
+                              builder: (_) => const LostItemsPage()),
+                        );
                       },
                     ),
                   ),
 
                   const SizedBox(width: 10),
 
-                  // MATCHES BOX
+                  // MATCH COUNT (same bus = match)
                   Expanded(
-                    child: dashboardBox(
+                    child: streamBox(
                       title: "Matches",
-                      count: matchCount,
                       icon: Icons.compare_arrows,
-
-                      // NAVIGATION TO MATCHES PAGE
+                      stream: FirebaseFirestore.instance
+                          .collection('lost_reports')
+                          .snapshots(),
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const MatchesPage()),
-                        ).then((_) => loadCounts());
+                          MaterialPageRoute(
+                              builder: (_) => const LostItemsPage()),
+                        );
                       },
                     ),
                   ),
@@ -165,18 +113,19 @@ class _AdminhomepageState extends State<Adminhomepage> {
 
               const SizedBox(height: 15),
 
-              // ===================== DELIVERY BOX =====================
-              dashboardBox(
-                title: "Delivery Request",
-                count: deliveryCount,
+              // ===================== DELIVERY =====================
+              streamBox(
+                title: "Delivery Requests",
                 icon: Icons.local_shipping,
-
-                // NAVIGATION TO DELIVERY PAGE
+                stream: FirebaseFirestore.instance
+                    .collection('deliveries')
+                    .snapshots(),
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => const AdminDeliveryPage()),
-                  ).then((_) => loadCounts());
+                    MaterialPageRoute(
+                        builder: (_) => const AdminDeliveryPage()),
+                  );
                 },
               ),
             ],
@@ -184,56 +133,11 @@ class _AdminhomepageState extends State<Adminhomepage> {
         ),
       ),
 
-      // ===================== BOTTOM NAVIGATION BAR =====================
+      // ===================== BOTTOM NAV =====================
       bottomNavigationBar: BottomNavigationBar(
-
-        // CURRENT SELECTED TAB
-        currentIndex: currentIndex,
-
-        // COLORS
         selectedItemColor: Colors.blue,
         unselectedItemColor: Colors.grey,
 
-        // ===================== TAB CLICK HANDLER =====================
-        onTap: (index) {
-          setState(() {
-            currentIndex = index;
-          });
-
-          // ===================== NAVIGATION LOGIC =====================
-          switch (index) {
-
-            case 0:
-            // HOME PAGE (NOT IMPLEMENTED)
-              break;
-
-            case 1:
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const LostItemsPage()),
-              ).then((_) => loadCounts());
-              break;
-
-            case 2:
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const MatchesPage()),
-              ).then((_) => loadCounts());
-              break;
-
-            case 3:
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AdminDeliveryPage()),
-              ).then((_) => loadCounts());
-              break;
-
-            default:
-              break;
-          }
-        },
-
-        // ===================== NAV ITEMS =====================
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: "Home"),
           BottomNavigationBarItem(icon: Icon(Icons.report), label: "Report"),
@@ -245,54 +149,53 @@ class _AdminhomepageState extends State<Adminhomepage> {
     );
   }
 
-  // ===================== DASHBOARD BOX WIDGET =====================
-  Widget dashboardBox({
+  // ===================== REAL-TIME BOX =====================
+  Widget streamBox({
     required String title,
-    required int count,
     required IconData icon,
+    required Stream<QuerySnapshot> stream,
     required VoidCallback onTap,
   }) {
-
-    // CLICKABLE CARD
     return GestureDetector(
       onTap: onTap,
 
-      child: Container(
-        height: 120,
-        padding: const EdgeInsets.all(16),
+      child: StreamBuilder<QuerySnapshot>(
+        stream: stream,
+        builder: (context, snapshot) {
 
-        // ===================== BOX DESIGN =====================
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withOpacity(0.2),
-              blurRadius: 8,
+          int count = snapshot.data?.docs.length ?? 0;
+
+          return Container(
+            height: 120,
+            padding: const EdgeInsets.all(16),
+
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(15),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.grey.withOpacity(0.2),
+                  blurRadius: 8,
+                ),
+              ],
             ),
-          ],
-        ),
 
-        // ===================== BOX CONTENT =====================
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-
-            // ICON
-            Icon(icon, size: 30, color: Colors.blue),
-
-            const Spacer(),
-
-            // COUNT + TITLE
-            Text(
-              "$count: $title",
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, size: 30, color: Colors.blue),
+                const Spacer(),
+                Text(
+                  "$count: $title",
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

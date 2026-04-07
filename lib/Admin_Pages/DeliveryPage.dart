@@ -1,132 +1,102 @@
 import 'package:flutter/material.dart';
-import '../AppService.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-// ===================== SCREEN =====================
-class AdminDeliveryPage extends StatefulWidget {
+class AdminDeliveryPage extends StatelessWidget {
   const AdminDeliveryPage({super.key});
 
-  @override
-  State<AdminDeliveryPage> createState() => _AdminDeliveryPageState();
-}
+  // ===================== APPROVE =====================
+  void approve(String id, BuildContext context) async {
+    await FirebaseFirestore.instance
+        .collection('deliveries')
+        .doc(id)
+        .update({'status': 'approved'});
 
-// ===================== STATE =====================
-class _AdminDeliveryPageState extends State<AdminDeliveryPage> {
-
-  // ===================== DATA STORAGE =====================
-  List<Map<String, dynamic>> requests = [];
-
-  // ===================== LOADING STATE =====================
-  bool isLoading = true;
-
-  @override
-  void initState() {
-    super.initState();
-
-    // ===================== LOAD INITIAL DATA =====================
-    loadRequests();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Delivery approved")),
+    );
   }
 
-  // ===================== LOAD DELIVERY REQUESTS =====================
-  void loadRequests() async {
+  // ===================== CANCEL =====================
+  void cancel(String id, BuildContext context) async {
+    await FirebaseFirestore.instance
+        .collection('deliveries')
+        .doc(id)
+        .update({'status': 'cancelled'});
 
-    // SET LOADING TRUE
-    setState(() => isLoading = true);
-
-    // FETCH DATA FROM DATABASE
-    requests = await DataService.getAllDeliveries();
-
-    // SET LOADING FALSE
-    setState(() => isLoading = false);
-  }
-
-  // ===================== APPROVE DELIVERY =====================
-  void approve(int id) async {
-
-    // UPDATE STATUS IN DATABASE
-    await DataService.approveDelivery(id);
-
-    // RELOAD DATA
-    loadRequests();
-
-    // SHOW SUCCESS MESSAGE
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text("Delivery approved")));
-  }
-
-  // ===================== CANCEL DELIVERY =====================
-  void cancel(int id) async {
-
-    // UPDATE STATUS IN DATABASE
-    await DataService.cancelDelivery(id);
-
-    // RELOAD DATA
-    loadRequests();
-
-    // SHOW MESSAGE
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text("Delivery canceled")));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Delivery canceled")),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
 
-      // ===================== APP BAR =====================
       appBar: AppBar(
         title: const Text("Delivery Requests"),
       ),
 
-      // ===================== MAIN BODY =====================
-      body: isLoading
+      // ===================== REAL-TIME LIST =====================
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('deliveries')
+            .orderBy('createdAt', descending: true)
+            .snapshots(),
+        builder: (context, snapshot) {
 
-      // ===================== LOADING STATE =====================
-          ? const Center(child: CircularProgressIndicator())
+          // LOADING
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
 
-      // ===================== EMPTY STATE =====================
-          : requests.isEmpty
-          ? const Center(child: Text("No delivery requests."))
+          final requests = snapshot.data!.docs;
 
-      // ===================== LIST VIEW =====================
-          : ListView.builder(
-        itemCount: requests.length,
+          // EMPTY
+          if (requests.isEmpty) {
+            return const Center(child: Text("No delivery requests."));
+          }
 
-        itemBuilder: (context, index) {
+          return ListView.builder(
+            itemCount: requests.length,
+            itemBuilder: (context, index) {
 
-          // GET CURRENT REQUEST
-          final r = requests[index];
+              final doc = requests[index];
+              final data = doc.data() as Map<String, dynamic>;
 
-          return Card(
+              return Card(
+                margin: const EdgeInsets.all(10),
+                child: ListTile(
 
-            // ===================== REQUEST CARD =====================
-            child: ListTile(
+                  // NAME
+                  title: Text(data['recipientName'] ?? "No Name"),
 
-              // RECIPIENT NAME
-              title: Text(r['recipientName'] ?? "No Name"),
-
-              // ITEM + STATUS INFO
-              subtitle: Text(
-                  "Item: ${r['itemDescription'] ?? "-"}\n"
-                      "Status: ${r['status'] ?? "Pending"}"),
-
-              // ===================== ACTION BUTTONS =====================
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-
-                  // APPROVE BUTTON
-                  IconButton(
-                    icon: const Icon(Icons.check, color: Colors.green),
-                    onPressed: () => approve(r['id']),
+                  // DETAILS
+                  subtitle: Text(
+                    "Item: ${data['itemDescription'] ?? "-"}\n"
+                        "Status: ${data['status'] ?? "pending"}",
                   ),
 
-                  // CANCEL BUTTON
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.red),
-                    onPressed: () => cancel(r['id']),
+                  // ACTIONS
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+
+                      // APPROVE
+                      IconButton(
+                        icon: const Icon(Icons.check, color: Colors.green),
+                        onPressed: () => approve(doc.id, context),
+                      ),
+
+                      // CANCEL
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.red),
+                        onPressed: () => cancel(doc.id, context),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           );
         },
       ),
