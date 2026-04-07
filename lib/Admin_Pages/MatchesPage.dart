@@ -98,7 +98,7 @@ class _MatchesPageState extends State<MatchesPage> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => UserDeliveryPage(
+                      builder: (_) => DeliveryPage(
                         userReport: user,
                         adminReport: admin,
                       ),
