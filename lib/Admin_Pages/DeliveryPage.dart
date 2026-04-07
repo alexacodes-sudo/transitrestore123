@@ -4,94 +4,94 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class AdminDeliveryPage extends StatelessWidget {
   const AdminDeliveryPage({super.key});
 
-  // ===================== APPROVE =====================
-  void approve(String id, BuildContext context) async {
-    await FirebaseFirestore.instance
-        .collection('deliveries')
-        .doc(id)
-        .update({'status': 'approved'});
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Delivery approved")),
-    );
-  }
-
-  // ===================== CANCEL =====================
-  void cancel(String id, BuildContext context) async {
-    await FirebaseFirestore.instance
-        .collection('deliveries')
-        .doc(id)
-        .update({'status': 'cancelled'});
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Delivery canceled")),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(title: const Text("Delivery Requests")),
 
-      appBar: AppBar(
-        title: const Text("Delivery Requests"),
-      ),
-
-      // ===================== REAL-TIME LIST =====================
       body: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
-            .collection('deliveries')
+            .collection('delivery_requests')
             .orderBy('createdAt', descending: true)
             .snapshots(),
+
         builder: (context, snapshot) {
 
-          // LOADING
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final requests = snapshot.data!.docs;
-
-          // EMPTY
-          if (requests.isEmpty) {
-            return const Center(child: Text("No delivery requests."));
-          }
+          final docs = snapshot.data!.docs;
 
           return ListView.builder(
-            itemCount: requests.length,
+            itemCount: docs.length,
             itemBuilder: (context, index) {
 
-              final doc = requests[index];
+              final doc = docs[index];
               final data = doc.data() as Map<String, dynamic>;
 
               return Card(
                 margin: const EdgeInsets.all(10),
-                child: ListTile(
-
-                  // NAME
-                  title: Text(data['recipientName'] ?? "No Name"),
-
-                  // DETAILS
-                  subtitle: Text(
-                    "Item: ${data['itemDescription'] ?? "-"}\n"
-                        "Status: ${data['status'] ?? "pending"}",
-                  ),
-
-                  // ACTIONS
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
 
-                      // APPROVE
-                      IconButton(
-                        icon: const Icon(Icons.check, color: Colors.green),
-                        onPressed: () => approve(doc.id, context),
-                      ),
+                      Text("Item: ${data['itemDescription']}"),
+                      Text("Name: ${data['fullName']}"),
+                      Text("Contact: ${data['contact']}"),
+                      Text("Method: ${data['method']}"),
+                      Text("Address: ${data['address']}"),
+                      Text("ID: ${data['idNumber']}"),
+                      Text("Status: ${data['status']}"),
 
-                      // CANCEL
-                      IconButton(
-                        icon: const Icon(Icons.close, color: Colors.red),
-                        onPressed: () => cancel(doc.id, context),
-                      ),
+                      const SizedBox(height: 10),
+
+                      Row(
+                        children: [
+
+                          // ✅ APPROVE
+                          ElevatedButton(
+                            onPressed: () async {
+                              await doc.reference.update({
+                                'status': 'on_the_way',
+                              });
+                            },
+                            child: const Text("Approve"),
+                          ),
+
+                          const SizedBox(width: 10),
+
+                          // ❌ REJECT
+                          ElevatedButton(
+                            onPressed: () async {
+                              await doc.reference.update({
+                                'status': 'rejected',
+                              });
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.red,
+                            ),
+                            child: const Text("Reject"),
+                          ),
+
+                          const SizedBox(width: 10),
+
+                          // ✅ DELIVERED
+                          ElevatedButton(
+                            onPressed: () async {
+                              await doc.reference.update({
+                                'status': 'delivered',
+                              });
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.green,
+                            ),
+                            child: const Text("Delivered"),
+                          ),
+                        ],
+                      )
                     ],
                   ),
                 ),

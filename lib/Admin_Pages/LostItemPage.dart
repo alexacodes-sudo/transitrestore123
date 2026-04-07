@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'MatchesPage.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class LostItemsPage extends StatefulWidget {
   const LostItemsPage({super.key});
@@ -15,38 +16,64 @@ class _LostItemsPageState extends State<LostItemsPage> {
   final busController = TextEditingController();
   final descController = TextEditingController();
 
-  // ===================== MATCHING =====================
-  Future<void> checkMatches(DocumentSnapshot adminReport) async {
-    final adminData = adminReport.data() as Map<String, dynamic>;
+  // ================= SMART MATCH =================
+  Future<void> checkMatchesById(String adminId) async {
+
+    final adminDoc = await FirebaseFirestore.instance
+        .collection('lost_reports')
+        .doc(adminId)
+        .get();
+
+    final adminData = adminDoc.data() as Map<String, dynamic>;
 
     final query = await FirebaseFirestore.instance
         .collection('lost_reports')
-        .where('status', isEqualTo: 'pending')
         .get();
 
     for (var doc in query.docs) {
-      final userData = doc.data();
+
+      final data = doc.data();
+
+      // ❌ Skip admin reports
+      if (data['role'] == 'admin') continue;
 
       String userDesc =
-      (userData['itemDescription'] ?? "").toLowerCase();
+      (data['itemDescription'] ?? "").toLowerCase();
+
       String adminDesc =
       (adminData['itemDescription'] ?? "").toLowerCase();
 
-      if (userData['busNumber'] == adminData['busNumber'] &&
-          userData['busRoute'] == adminData['busRoute'] &&
-          (userDesc.contains(adminDesc) ||
-              adminDesc.contains(userDesc))) {
+      // 🔥 WORD MATCH (VERY IMPORTANT FIX)
+      List userWords = userDesc.split(" ");
+      List adminWords = adminDesc.split(" ");
+
+      bool wordMatch =
+      userWords.any((word) => adminWords.contains(word));
+
+      bool sameBus =
+          data['busNumber'] == adminData['busNumber'];
+
+      bool sameRoute =
+          data['busRoute'] == adminData['busRoute'];
+
+      // ✅ MATCH CONDITION (LOOSE MATCH)
+      if (wordMatch || sameBus || sameRoute) {
 
         await doc.reference.update({
-          'status': 'matched',
-          'matchedWith': adminReport.id,
+          'status': 'possible_match',
+          'matchedWith': adminId,
+        });
+
+        await adminDoc.reference.update({
+          'status': 'possible_match',
         });
       }
     }
   }
 
-  // ===================== REPORT DIALOG =====================
+  // ================= REPORT =================
   void _showReportDialog() {
+
     routeController.clear();
     busController.clear();
     descController.clear();
@@ -54,148 +81,157 @@ class _LostItemsPageState extends State<LostItemsPage> {
     showDialog(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          title: const Text("Report Found Item"),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: routeController,
-                decoration: const InputDecoration(hintText: "Bus Route"),
+
+        bool isLoading = false;
+
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+
+            return AlertDialog(
+              title: const Text("Report Found Item"),
+
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+
+                  TextField(
+                    controller: routeController,
+                    decoration: const InputDecoration(
+                        hintText: "Bus Route"),
+                  ),
+
+                  TextField(
+                    controller: busController,
+                    decoration: const InputDecoration(
+                        hintText: "Bus Number"),
+                  ),
+
+                  TextField(
+                    controller: descController,
+                    decoration: const InputDecoration(
+                        hintText: "Item Description"),
+                  ),
+                ],
               ),
-              TextField(
-                controller: busController,
-                decoration: const InputDecoration(hintText: "Bus Number"),
-              ),
-              TextField(
-                controller: descController,
-                decoration: const InputDecoration(hintText: "Item Description"),
-              ),
-            ],
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () async {
 
-                if (routeController.text.isEmpty ||
-                    busController.text.isEmpty ||
-                    descController.text.isEmpty) return;
+              actions: [
+                ElevatedButton(
+                  onPressed: isLoading ? null : () async {
 
-                try {
-                  final docRef = await FirebaseFirestore.instance
-                      .collection('lost_reports')
-                      .add({
-                    'busRoute': routeController.text.trim(),
-                    'busNumber': busController.text.trim(),
-                    'itemDescription': descController.text.trim(),
-                    'role': 'admin', // 🔥 important
-                    'status': 'pending',
-                    'createdAt': FieldValue.serverTimestamp(),
-                  });
+                    if (FirebaseAuth.instance.currentUser == null) {
+                      print("NOT LOGGED IN");
+                      return;
+                    }
 
-                  final doc = await docRef.get();
+                    if (routeController.text.isEmpty ||
+                        busController.text.isEmpty ||
+                        descController.text.isEmpty) return;
 
-                  // 🔥 RUN MATCHING
-                  await checkMatches(doc);
+                    setStateDialog(() => isLoading = true);
 
-                  Navigator.pop(context);
+                    try {
 
-                } catch (e) {
-                  print("ERROR: $e");
-                }
-              },
-              child: const Text("Submit"),
-            )
-          ],
+                      final docRef = await FirebaseFirestore.instance
+                          .collection('lost_reports')
+                          .add({
+                        'busRoute': routeController.text.trim(),
+                        'busNumber': busController.text.trim(),
+                        'itemDescription': descController.text.trim(),
+                        'role': 'admin',
+                        'status': 'pending',
+                        'createdAt': FieldValue.serverTimestamp(),
+                      });
+
+                      // 🔥 RUN MATCHING AFTER CREATE
+                      await checkMatchesById(docRef.id);
+
+                      Navigator.pop(context);
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("Report Submitted")),
+                      );
+
+                    } catch (e) {
+                      print("ERROR: $e");
+                      setStateDialog(() => isLoading = false);
+                    }
+                  },
+                  child: isLoading
+                      ? const CircularProgressIndicator()
+                      : const Text("Submit"),
+                )
+              ],
+            );
+          },
         );
       },
     );
   }
 
+  // ================= UI =================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
 
-      backgroundColor: Colors.grey[100],
-
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: const Text("TransitRestore",
-            style: TextStyle(color: Colors.black)),
+        title: const Text("Admin Lost Items"),
       ),
 
       body: Column(
         children: [
 
-          // ✅ REPORT BUTTON
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: ElevatedButton(
-              onPressed: _showReportDialog,
-              child: const Text("Report Found Item"),
-            ),
+          ElevatedButton(
+            onPressed: _showReportDialog,
+            child: const Text("Report Found Item"),
           ),
 
-          // ===================== LIST =====================
           Expanded(
             child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('lost_reports')
                   .orderBy('createdAt', descending: true)
                   .snapshots(),
+
               builder: (context, snapshot) {
 
-                if (snapshot.connectionState ==
-                    ConnectionState.waiting) {
-                  return const Center(
-                      child: CircularProgressIndicator());
-                }
-
-                if (snapshot.hasError) {
-                  return const Center(child: Text("Error loading"));
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
                 }
 
                 final reports = snapshot.data!.docs;
-
-                if (reports.isEmpty) {
-                  return const Center(
-                      child: Text("No reports yet."));
-                }
 
                 return ListView.builder(
                   itemCount: reports.length,
                   itemBuilder: (context, index) {
 
                     final report = reports[index];
+                    final data =
+                    report.data() as Map<String, dynamic>;
 
-                    return Card(
-                      margin: const EdgeInsets.all(10),
-                      child: ListTile(
+                    final role = data['role'] ?? 'user';
 
-                        title: Text(
-                            report['itemDescription'] ?? "Item"),
+                    return ListTile(
+                      title: Text(data['itemDescription'] ?? ""),
 
-                        subtitle: Text(
-                          "Route: ${report['busRoute']}\n"
-                              "Bus: ${report['busNumber']}",
-                        ),
+                      subtitle: Text(
+                        "Route: ${data['busRoute']} | Bus: ${data['busNumber']}\n"
+                            "Role: $role",
+                      ),
 
-                        trailing: IconButton(
-                          icon: const Icon(Icons.check_circle,
-                              color: Colors.green),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.search,
+                            color: Colors.green),
 
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => MatchesPage(
-                                  reportId: report.id,
-                                ),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => MatchesPage(
+                                reportId: report.id,
                               ),
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                        },
                       ),
                     );
                   },

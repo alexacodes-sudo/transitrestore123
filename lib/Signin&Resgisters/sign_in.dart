@@ -1,13 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:transitrestore/Signin&Resgisters/registration.dart';
-import 'package:transitrestore/User_Pages/UserReport.dart';
 import '../color/colors.dart';
 import 'package:transitrestore/reusable_fuctions.dart';
-import 'package:transitrestore/HomePage/UserHomePage.dart'; // user home
-import 'package:transitrestore/HomePage/adminHomePage.dart'; // admin
+import 'package:transitrestore/User_Pages/UserReport.dart';
+import 'package:transitrestore/HomePage/adminHomePage.dart';
 
-// ===================== SCREEN =====================
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
 
@@ -15,34 +13,24 @@ class SignInPage extends StatefulWidget {
   State<SignInPage> createState() => _SignInPageState();
 }
 
-// ===================== STATE =====================
 class _SignInPageState extends State<SignInPage> {
 
-  // ===================== CONTROLLERS (INPUT HANDLERS) =====================
-  TextEditingController _passwordtextcontroller = TextEditingController();
-  TextEditingController _emailTextController = TextEditingController();
+  TextEditingController _passwordController = TextEditingController();
+  TextEditingController _emailController = TextEditingController();
   TextEditingController _adminCodeController = TextEditingController();
 
-  // ===================== ROLE STATE =====================
-  String selectedRole = "user"; // default role
+  String selectedRole = "user";
 
   @override
-  // ===================== MAIN UI BUILD =====================
   Widget build(BuildContext context) {
     return Scaffold(
-
-      // ===================== PAGE BODY =====================
       body: Container(
 
-        // ===================== DEVICE SCREEN SIZE =====================
         width: MediaQuery.of(context).size.width,
         height: MediaQuery.of(context).size.height,
 
-        // ===================== BACKGROUND DESIGN =====================
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
             colors: [
               hexStringToColor("0F2027"),
               hexStringToColor("203A43"),
@@ -51,77 +39,53 @@ class _SignInPageState extends State<SignInPage> {
           ),
         ),
 
-        // ===================== SCROLLABLE CONTENT =====================
         child: SingleChildScrollView(
           child: Padding(
-
-            // ===================== PAGE PADDING =====================
             padding: EdgeInsets.fromLTRB(
               20,
-              MediaQuery.of(context).size.height * 0.1, // top spacing
+              MediaQuery.of(context).size.height * 0.1,
               20,
               0,
             ),
-
-            // ===================== MAIN COLUMN =====================
             child: Column(
-              children: <Widget>[
+              children: [
 
-                // ===================== LOGO =====================
                 logoWidget("assets/icons/logoorig-removebg-preview.png"),
 
-                const SizedBox(height: 10), //SPACE
+                const SizedBox(height: 20),
 
-                // ===================== APP TITLE =====================
                 const Text(
                   "TransitRestore",
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
-                    fontFamily: "Montserrat",
                   ),
-                  textAlign: TextAlign.center,
                 ),
 
-                const SizedBox(height: 25),
+                const SizedBox(height: 30),
 
-                // ===================== ROLE SELECTION DROPDOWN =====================
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: DropdownButton<String>(
-                    value: selectedRole,
-                    dropdownColor: Colors.black87,
-                    isExpanded: true,
-                    underline: const SizedBox(),
-                    style: const TextStyle(color: Colors.white),
-
-                    // ===================== ROLE OPTIONS =====================
-                    items: const [
-                      DropdownMenuItem(value: "user", child: Text("User")),
-                      DropdownMenuItem(value: "admin", child: Text("Admin")),
-                    ],
-
-                    // ===================== ROLE CHANGE LOGIC =====================
-                    onChanged: (value) { //EVENT LISTENER CHANGE VALUE
-                      setState(() {
-                        selectedRole = value!; //NOT NULL VALUE
-                      });
-                    },
-                  ),
+                // ROLE
+                DropdownButton<String>(
+                  value: selectedRole,
+                  dropdownColor: Colors.black,
+                  isExpanded: true,
+                  items: const [
+                    DropdownMenuItem(value: "user", child: Text("User")),
+                    DropdownMenuItem(value: "admin", child: Text("Admin")),
+                  ],
+                  onChanged: (value) {
+                    setState(() {
+                      selectedRole = value!;
+                    });
+                  },
                 ),
 
                 const SizedBox(height: 20),
 
-                // ===================== ADMIN CODE FIELD (CONDITIONAL) =====================
                 if (selectedRole == "admin")
                   reusableTextField(
-                    "Enter Admin Code",
+                    "Admin Code",
                     Icons.security,
                     true,
                     _adminCodeController,
@@ -130,115 +94,103 @@ class _SignInPageState extends State<SignInPage> {
                 if (selectedRole == "admin")
                   const SizedBox(height: 20),
 
-                // ===================== EMAIL INPUT =====================
                 reusableTextField(
-                  "Enter Email",
-                  Icons.person_outline,
+                  "Email",
+                  Icons.email,
                   false,
-                  _emailTextController,
+                  _emailController,
                 ),
 
                 const SizedBox(height: 20),
 
-                // ===================== PASSWORD INPUT =====================
                 reusableTextField(
-                  "Enter Password",
-                  Icons.lock_outline,
+                  "Password",
+                  Icons.lock,
                   true,
-                  _passwordtextcontroller,
+                  _passwordController,
                 ),
 
                 const SizedBox(height: 20),
 
-                // ===================== LOGIN BUTTON =====================
+                // LOGIN BUTTON
                 signInUpButton(context, true, () async {
 
-                  // ===================== ADMIN LOGIN LOGIC =====================
+                  // ================= ADMIN LOGIN =================
                   if (selectedRole == "admin") {
 
-                    // CHECK ADMIN CODE
-                    if (_adminCodeController.text == "TRNSB") {
+                    if (_adminCodeController.text != "TRNSB") {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("Wrong Admin Code")),
+                      );
+                      return;
+                    }
 
-                      // NAVIGATE TO ADMIN HOME
+                    try {
+                      await FirebaseAuth.instance
+                          .signInWithEmailAndPassword(
+                        email: _emailController.text.trim(),
+                        password: _passwordController.text.trim(),
+                      );
+
                       Navigator.pushReplacement(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => const Adminhomepage(),
+                          builder: (_) => const Adminhomepage(),
                         ),
                       );
 
-                    } else {
-
-                      // SHOW ERROR MESSAGE
+                    } catch (e) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text("Wrong Admin Code")),
+                        SnackBar(content: Text("Login Error: $e")),
                       );
                     }
 
                     return;
                   }
 
-                // ===================== USER LOGIN (FIREBASE AUTH) =====================
+                  // ================= USER LOGIN =================
                   try {
-
-                    // AUTHENTICATE USER
-                    await FirebaseAuth.instance.signInWithEmailAndPassword(
-                      email: _emailTextController.text,
-                      password: _passwordtextcontroller.text,
+                    await FirebaseAuth.instance
+                        .signInWithEmailAndPassword(
+                      email: _emailController.text.trim(),
+                      password: _passwordController.text.trim(),
                     );
 
-                    // NAVIGATE TO USER HOME
                     Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => const HomeScreen(),
+                        builder: (_) => const HomeScreen(),
                       ),
                     );
 
                   } catch (e) {
-
-                    // HANDLE LOGIN ERROR
-                    print("Login Error: $e");
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text("Login Error: $e")),
+                    );
                   }
                 }),
 
-                // ===================== SIGN UP OPTION =====================
-                signUpOP()
+                const SizedBox(height: 20),
+
+                GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const SignUpScreen(),
+                      ),
+                    );
+                  },
+                  child: const Text(
+                    "Don't have account? Sign Up",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-
-  // ===================== SIGN UP ROW =====================
-  Row signUpOP() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-
-        // TEXT PROMPT
-        const Text("Don't have account? ",
-            style: TextStyle(color: Colors.white70)),
-
-        // CLICKABLE SIGN UP
-        GestureDetector(
-          onTap: () {
-
-            // NAVIGATE TO SIGN UP PAGE
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => SignUpScreen()),
-            );
-          },
-          child: const Text(
-            ' Sign Up',
-            style: TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-        )
-      ],
     );
   }
 }
