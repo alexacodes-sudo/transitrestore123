@@ -11,7 +11,6 @@ class WaitingPage extends StatelessWidget {
     switch (status) {
       case 'pending':
         return Colors.orange;
-      case 'matched':
       case 'possible_match':
         return Colors.blue;
       case 'approved':
@@ -28,7 +27,6 @@ class WaitingPage extends StatelessWidget {
     switch (status) {
       case 'pending':
         return Icons.hourglass_empty;
-      case 'matched':
       case 'possible_match':
         return Icons.search;
       case 'approved':
@@ -40,7 +38,7 @@ class WaitingPage extends StatelessWidget {
     }
   }
 
-  // ================= DATE =================
+  // ================= DATE FORMAT =================
   String formatDate(Timestamp? timestamp) {
     if (timestamp == null) return "Just now";
     final d = timestamp.toDate();
@@ -50,6 +48,13 @@ class WaitingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
+
+    // 🛑 SAFETY CHECK
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text("User not logged in")),
+      );
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F2027),
@@ -62,16 +67,18 @@ class WaitingPage extends StatelessWidget {
       body: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
             .collection('lost_reports')
-            .where('userId', isEqualTo: user?.uid)
+            .where('userId', isEqualTo: user.uid)
             .orderBy('createdAt', descending: true)
             .snapshots(),
 
         builder: (context, snapshot) {
 
+          // 🔄 LOADING
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
+          // ❌ NO DATA
           if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
             return const Center(
               child: Text(
@@ -91,12 +98,11 @@ class WaitingPage extends StatelessWidget {
               final doc = docs[index];
               final data = doc.data() as Map<String, dynamic>;
 
-              // 🔥 FIXED STATUS (IMPORTANT)
-              final rawStatus = data['status'] ?? 'pending';
-              final status = rawStatus.toString().toLowerCase().trim();
-
-              // 🔍 DEBUG (check console)
-              print("STATUS DEBUG: $status");
+              // 🔥 SAFE STATUS
+              final status = (data['status'] ?? 'pending')
+                  .toString()
+                  .toLowerCase()
+                  .trim();
 
               final color = getStatusColor(status);
 
@@ -113,18 +119,14 @@ class WaitingPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
 
-                    // ================= STATUS =================
+                    // ================= STATUS + DATE =================
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-
                         Row(
                           children: [
-                            Icon(
-                              getStatusIcon(status),
-                              color: color,
-                              size: 16,
-                            ),
+                            Icon(getStatusIcon(status),
+                                color: color, size: 16),
                             const SizedBox(width: 6),
                             Text(
                               status.toUpperCase(),
@@ -132,11 +134,9 @@ class WaitingPage extends StatelessWidget {
                             ),
                           ],
                         ),
-
                         Text(
                           formatDate(data['createdAt']),
-                          style:
-                          const TextStyle(color: Colors.white38),
+                          style: const TextStyle(color: Colors.white38),
                         ),
                       ],
                     ),
@@ -145,7 +145,7 @@ class WaitingPage extends StatelessWidget {
 
                     // ================= ITEM =================
                     Text(
-                      data['itemDescription'] ?? "",
+                      data['itemDescription'] ?? "No description",
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 16,
@@ -156,12 +156,12 @@ class WaitingPage extends StatelessWidget {
                     const SizedBox(height: 5),
 
                     Text(
-                      "Route: ${data['busRoute']}",
+                      "Route: ${data['busRoute'] ?? '-'}",
                       style: const TextStyle(color: Colors.white70),
                     ),
 
                     Text(
-                      "Bus: ${data['busNumber']}",
+                      "Bus: ${data['busNumber'] ?? '-'}",
                       style: const TextStyle(color: Colors.white70),
                     ),
 
@@ -171,11 +171,23 @@ class WaitingPage extends StatelessWidget {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
+                        icon: const Icon(Icons.local_shipping),
+
+                        label: Text(
+                          status == 'approved'
+                              ? "Request Delivery"
+                              : "Not Available",
+                        ),
+
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor:
+                          status == 'approved'
+                              ? Colors.blue
+                              : Colors.grey,
+                        ),
 
                         onPressed: status == 'approved'
                             ? () {
-                          print("BUTTON CLICKED ✅");
-
                           Navigator.push(
                             context,
                             MaterialPageRoute(
@@ -191,25 +203,10 @@ class WaitingPage extends StatelessWidget {
                             : () {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(
-                                  "Status is: $status"),
+                              content: Text("Status is: $status"),
                             ),
                           );
                         },
-
-                        icon: const Icon(Icons.local_shipping),
-
-                        label: Text(
-                          status == 'approved'
-                              ? "Request Delivery"
-                              : "Not Available",
-                        ),
-
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: status == 'approved'
-                              ? Colors.blue
-                              : Colors.grey,
-                        ),
                       ),
                     ),
                   ],

@@ -4,8 +4,24 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class AdminDeliveryPage extends StatelessWidget {
   const AdminDeliveryPage({super.key});
 
+  Color getColor(String status) {
+    switch (status) {
+      case 'pending':
+        return Colors.orange;
+      case 'on_the_way':
+        return Colors.blue;
+      case 'delivered':
+        return Colors.green;
+      case 'rejected':
+        return Colors.red;
+      default:
+        return Colors.grey;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+
     return Scaffold(
       appBar: AppBar(title: const Text("Delivery Requests")),
 
@@ -23,68 +39,86 @@ class AdminDeliveryPage extends StatelessWidget {
 
           final docs = snapshot.data!.docs;
 
+          if (docs.isEmpty) {
+            return const Center(child: Text("No requests"));
+          }
+
           return ListView.builder(
             itemCount: docs.length,
             itemBuilder: (context, index) {
 
               final doc = docs[index];
               final data = doc.data() as Map<String, dynamic>;
+              final status = data['status'] ?? 'pending';
 
               return Card(
                 margin: const EdgeInsets.all(10),
                 child: Padding(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(12),
+
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
 
+                      // ✅ ALL FIELDS NOW WORKING
                       Text("Item: ${data['itemDescription']}"),
-                      Text("Name: ${data['fullName']}"),
-                      Text("Contact: ${data['contact']}"),
-                      Text("Method: ${data['method']}"),
-                      Text("Address: ${data['address']}"),
-                      Text("ID: ${data['idNumber']}"),
-                      Text("Status: ${data['status']}"),
+                      Text("Name: ${data['recipientName']}"),
+                      Text("Contact: ${data['contactNumber']}"),
+                      Text("Method: ${data['deliveryType']}"),
+                      Text("Address: ${data['deliveryAddress']}"),
+
+                      const SizedBox(height: 5),
+
+                      Text(
+                        "Status: ${status.toUpperCase()}",
+                        style: TextStyle(
+                          color: getColor(status),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
 
                       const SizedBox(height: 10),
 
                       Row(
                         children: [
 
-                          // ✅ APPROVE
                           ElevatedButton(
-                            onPressed: () async {
+                            onPressed: status == 'pending'
+                                ? () async {
                               await doc.reference.update({
                                 'status': 'on_the_way',
                               });
-                            },
+                            }
+                                : null,
                             child: const Text("Approve"),
                           ),
 
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
 
-                          // ❌ REJECT
                           ElevatedButton(
-                            onPressed: () async {
+                            onPressed: status == 'pending'
+                                ? () async {
                               await doc.reference.update({
                                 'status': 'rejected',
                               });
-                            },
+                            }
+                                : null,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.red,
                             ),
                             child: const Text("Reject"),
                           ),
 
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
 
-                          // ✅ DELIVERED
                           ElevatedButton(
-                            onPressed: () async {
+                            onPressed: status == 'on_the_way'
+                                ? () async {
                               await doc.reference.update({
                                 'status': 'delivered',
                               });
-                            },
+                            }
+                                : null,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.green,
                             ),

@@ -22,15 +22,25 @@ class MatchesPage extends StatelessWidget {
 
         builder: (context, snapshot) {
 
+          // 🔄 Loading
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
+          // ❌ No data
           if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
             return const Center(child: Text("No matches found"));
           }
 
-          final matches = snapshot.data!.docs;
+          // ✅ Filter only possible_match
+          final matches = snapshot.data!.docs.where((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            return data['status'] == 'possible_match';
+          }).toList();
+
+          if (matches.isEmpty) {
+            return const Center(child: Text("No matches found"));
+          }
 
           return ListView.builder(
             itemCount: matches.length,
@@ -39,29 +49,69 @@ class MatchesPage extends StatelessWidget {
               final doc = matches[index];
               final data = doc.data() as Map<String, dynamic>;
 
-              return Card(
-                margin: const EdgeInsets.all(10),
-                color: const Color(0xFF1A3040),
+              final role = data['role'] ?? 'user';
 
-                child: Padding(
+              return Card(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                elevation: 4,
+
+                child: Container(
                   padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+
+                    // 🎨 COLOR BASED ON ROLE
+                    gradient: LinearGradient(
+                      colors: role == 'admin'
+                          ? [Colors.blue.shade700, Colors.blue.shade400]
+                          : [Colors.green.shade700, Colors.green.shade400],
+                    ),
+                  ),
 
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
 
-                      // ================= USER INFO =================
+                      // 🔖 ROLE + SCORE
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+
+                          Text(
+                            role.toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+
+                          Text(
+                            "Score: ${data['matchScore'] ?? 0}",
+                            style: const TextStyle(
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 6),
+
+                      // 🧾 DESCRIPTION
                       Text(
-                        data['itemDescription'] ?? "No description",
+                        data['itemDescription'] ?? "",
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 16,
                           fontWeight: FontWeight.bold,
+                          fontSize: 16,
                         ),
                       ),
 
                       const SizedBox(height: 6),
 
+                      // 🚌 DETAILS
                       Text(
                         "Route: ${data['busRoute'] ?? '-'}",
                         style: const TextStyle(color: Colors.white70),
@@ -72,19 +122,9 @@ class MatchesPage extends StatelessWidget {
                         style: const TextStyle(color: Colors.white70),
                       ),
 
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
 
-                      Text(
-                        "User: ${data['userEmail'] ?? 'N/A'}",
-                        style: const TextStyle(
-                          color: Colors.white38,
-                          fontSize: 12,
-                        ),
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // ================= ACTION BUTTONS =================
+                      // ✅ ACTION BUTTONS
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
@@ -92,59 +132,42 @@ class MatchesPage extends StatelessWidget {
                           // ❌ REJECT
                           IconButton(
                             icon: const Icon(Icons.close, color: Colors.red),
-
                             onPressed: () async {
-
                               await doc.reference.update({
                                 'status': 'rejected',
                               });
 
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text("Rejected")),
+                                const SnackBar(content: Text("Rejected")),
                               );
                             },
                           ),
 
                           // ✅ APPROVE
                           IconButton(
-                            icon: const Icon(Icons.check_circle,
-                                color: Colors.green),
-
+                            icon: const Icon(Icons.check_circle, color: Colors.green),
                             onPressed: () async {
 
-                              try {
+                              await doc.reference.update({
+                                'status': 'approved',
+                              });
 
-                                // 🔥 APPROVE USER REPORT
-                                await doc.reference.update({
-                                  'status': 'approved',
-                                });
+                              await FirebaseFirestore.instance
+                                  .collection('lost_reports')
+                                  .doc(reportId)
+                                  .update({
+                                'status': 'approved',
+                              });
 
-                                // 🔥 APPROVE ADMIN REPORT
-                                await FirebaseFirestore.instance
-                                    .collection('lost_reports')
-                                    .doc(reportId)
-                                    .update({
-                                  'status': 'approved',
-                                });
+                              Navigator.pop(context);
 
-                                Navigator.pop(context);
-
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                      content: Text("Match Approved ✅")),
-                                );
-
-                              } catch (e) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                      content: Text("Error: $e")),
-                                );
-                              }
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text("Approved ✅")),
+                              );
                             },
                           ),
                         ],
-                      ),
+                      )
                     ],
                   ),
                 ),

@@ -16,7 +16,22 @@ class _LostItemsPageState extends State<LostItemsPage> {
   final busController = TextEditingController();
   final descController = TextEditingController();
 
-  // ================= SMART MATCH =================
+  // ================= CLEAN TEXT =================
+  String cleanText(String text) {
+    return text.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), '').trim();
+  }
+
+  // ================= FILTER WORDS =================
+  List<String> filterWords(List<String> words) {
+    return words.where((w) => w.isNotEmpty).toList();
+  }
+
+  // ================= EXACT MATCH =================
+  bool isWordMatch(List<String> userWords, List<String> adminWords) {
+    return userWords.toSet().intersection(adminWords.toSet()).isNotEmpty;
+  }
+
+  // ================= MATCHING =================
   Future<void> checkMatchesById(String adminId) async {
 
     final adminDoc = await FirebaseFirestore.instance
@@ -32,31 +47,26 @@ class _LostItemsPageState extends State<LostItemsPage> {
 
     for (var doc in query.docs) {
 
-      final data = doc.data();
+      final data = doc.data() as Map<String, dynamic>;
 
-      // ❌ Skip admin reports
       if (data['role'] == 'admin') continue;
 
-      String userDesc =
-      (data['itemDescription'] ?? "").toLowerCase();
+      String userDesc = cleanText(data['itemDescription'] ?? "");
+      String adminDesc = cleanText(adminData['itemDescription'] ?? "");
 
-      String adminDesc =
-      (adminData['itemDescription'] ?? "").toLowerCase();
+      String userBus = cleanText(data['busNumber'] ?? "");
+      String adminBus = cleanText(adminData['busNumber'] ?? "");
 
-      // 🔥 WORD MATCH (VERY IMPORTANT FIX)
-      List userWords = userDesc.split(" ");
-      List adminWords = adminDesc.split(" ");
+      String userRoute = cleanText(data['busRoute'] ?? "");
+      String adminRoute = cleanText(adminData['busRoute'] ?? "");
 
-      bool wordMatch =
-      userWords.any((word) => adminWords.contains(word));
+      List<String> userWords = filterWords(userDesc.split(" "));
+      List<String> adminWords = filterWords(adminDesc.split(" "));
 
-      bool sameBus =
-          data['busNumber'] == adminData['busNumber'];
+      bool wordMatch = isWordMatch(userWords, adminWords);
+      bool sameBus = userBus == adminBus;
+      bool sameRoute = userRoute == adminRoute;
 
-      bool sameRoute =
-          data['busRoute'] == adminData['busRoute'];
-
-      // ✅ MATCH CONDITION (LOOSE MATCH)
       if (wordMatch || sameBus || sameRoute) {
 
         await doc.reference.update({
@@ -71,7 +81,7 @@ class _LostItemsPageState extends State<LostItemsPage> {
     }
   }
 
-  // ================= REPORT =================
+  // ================= REPORT DIALOG =================
   void _showReportDialog() {
 
     routeController.clear();
@@ -96,20 +106,17 @@ class _LostItemsPageState extends State<LostItemsPage> {
 
                   TextField(
                     controller: routeController,
-                    decoration: const InputDecoration(
-                        hintText: "Bus Route"),
+                    decoration: const InputDecoration(hintText: "Bus Route"),
                   ),
 
                   TextField(
                     controller: busController,
-                    decoration: const InputDecoration(
-                        hintText: "Bus Number"),
+                    decoration: const InputDecoration(hintText: "Bus Number"),
                   ),
 
                   TextField(
                     controller: descController,
-                    decoration: const InputDecoration(
-                        hintText: "Item Description"),
+                    decoration: const InputDecoration(hintText: "Item Description"),
                   ),
                 ],
               ),
@@ -118,10 +125,7 @@ class _LostItemsPageState extends State<LostItemsPage> {
                 ElevatedButton(
                   onPressed: isLoading ? null : () async {
 
-                    if (FirebaseAuth.instance.currentUser == null) {
-                      print("NOT LOGGED IN");
-                      return;
-                    }
+                    if (FirebaseAuth.instance.currentUser == null) return;
 
                     if (routeController.text.isEmpty ||
                         busController.text.isEmpty ||
@@ -129,32 +133,24 @@ class _LostItemsPageState extends State<LostItemsPage> {
 
                     setStateDialog(() => isLoading = true);
 
-                    try {
+                    final docRef = await FirebaseFirestore.instance
+                        .collection('lost_reports')
+                        .add({
+                      'busRoute': routeController.text.trim(),
+                      'busNumber': busController.text.trim(),
+                      'itemDescription': descController.text.trim(),
+                      'role': 'admin',
+                      'status': 'pending',
+                      'createdAt': FieldValue.serverTimestamp(),
+                    });
 
-                      final docRef = await FirebaseFirestore.instance
-                          .collection('lost_reports')
-                          .add({
-                        'busRoute': routeController.text.trim(),
-                        'busNumber': busController.text.trim(),
-                        'itemDescription': descController.text.trim(),
-                        'role': 'admin',
-                        'status': 'pending',
-                        'createdAt': FieldValue.serverTimestamp(),
-                      });
+                    await checkMatchesById(docRef.id);
 
-                      // 🔥 RUN MATCHING AFTER CREATE
-                      await checkMatchesById(docRef.id);
+                    Navigator.pop(context);
 
-                      Navigator.pop(context);
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text("Report Submitted")),
-                      );
-
-                    } catch (e) {
-                      print("ERROR: $e");
-                      setStateDialog(() => isLoading = false);
-                    }
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("Report Submitted")),
+                    );
                   },
                   child: isLoading
                       ? const CircularProgressIndicator()
@@ -175,15 +171,26 @@ class _LostItemsPageState extends State<LostItemsPage> {
 
       appBar: AppBar(
         title: const Text("Admin Lost Items"),
+        backgroundColor: const Color(0xFF0D1B2A),
       ),
+
+      backgroundColor: const Color(0xFF0A0F1C),
 
       body: Column(
         children: [
 
+          const SizedBox(height: 10),
+
           ElevatedButton(
             onPressed: _showReportDialog,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1B263B),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            ),
             child: const Text("Report Found Item"),
           ),
+
+          const SizedBox(height: 10),
 
           Expanded(
             child: StreamBuilder<QuerySnapshot>(
@@ -205,33 +212,106 @@ class _LostItemsPageState extends State<LostItemsPage> {
                   itemBuilder: (context, index) {
 
                     final report = reports[index];
-                    final data =
-                    report.data() as Map<String, dynamic>;
-
+                    final data = report.data() as Map<String, dynamic>;
                     final role = data['role'] ?? 'user';
 
-                    return ListTile(
-                      title: Text(data['itemDescription'] ?? ""),
-
-                      subtitle: Text(
-                        "Route: ${data['busRoute']} | Bus: ${data['busNumber']}\n"
-                            "Role: $role",
+                    return Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
                       ),
+                      elevation: 5,
 
-                      trailing: IconButton(
-                        icon: const Icon(Icons.search,
-                            color: Colors.green),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          color: role == 'admin'
+                              ? const Color(0xFF0D1B2A) // 🟦 admin
+                              : const Color(0xFF1B4332), // 🟩 user
+                        ),
 
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => MatchesPage(
-                                reportId: report.id,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black26,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    role.toUpperCase(),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 1,
+                                    ),
+                                  ),
+                                ),
+
+                                IconButton(
+                                  icon: const Icon(Icons.search, color: Colors.white),
+                                  onPressed: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => MatchesPage(reportId: report.id),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 8),
+
+                            Text(
+                              data['itemDescription'] ?? "",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          );
-                        },
+
+                            const SizedBox(height: 10),
+
+                            Row(
+                              children: [
+                                const Icon(Icons.alt_route, color: Colors.white70, size: 16),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    data['busRoute'] ?? "-",
+                                    style: const TextStyle(color: Colors.white70),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 4),
+
+                            Row(
+                              children: [
+                                const Icon(Icons.directions_bus, color: Colors.white70, size: 16),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    data['busNumber'] ?? "-",
+                                    style: const TextStyle(color: Colors.white70),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },

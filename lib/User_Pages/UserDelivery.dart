@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class DeliveryPage extends StatefulWidget {
   final Map<String, dynamic> report;
@@ -12,23 +13,66 @@ class DeliveryPage extends StatefulWidget {
 
 class _DeliveryPageState extends State<DeliveryPage> {
 
+  final itemController = TextEditingController();
   final name = TextEditingController();
   final contact = TextEditingController();
   final address = TextEditingController();
 
+  String method = "delivery";
   bool isLoading = false;
-  String deliveryType = "delivery"; // delivery or pickup
 
+  String? existingStatus;
+  bool loadingStatus = true;
+
+  @override
+  void initState() {
+    super.initState();
+    itemController.text = widget.report['itemDescription'] ?? "";
+    loadExistingRequest();
+  }
+
+  // 🔥 LOAD EXISTING REQUEST ONCE
+  Future<void> loadExistingRequest() async {
+    final userId = FirebaseAuth.instance.currentUser!.uid;
+
+    final query = await FirebaseFirestore.instance
+        .collection('delivery_requests')
+        .where('reportId', isEqualTo: widget.report['id'])
+        .where('userId', isEqualTo: userId)
+        .get();
+
+    if (query.docs.isNotEmpty) {
+      existingStatus = query.docs.first['status'];
+    }
+
+    setState(() {
+      loadingStatus = false;
+    });
+  }
+
+  // 🔥 SUBMIT REQUEST
   Future<void> submit() async {
 
-    if (name.text.isEmpty || contact.text.isEmpty) {
+    // ❌ BLOCK DUPLICATE
+    if (existingStatus != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Fill required fields")),
+        SnackBar(content: Text("Already requested: $existingStatus")),
       );
       return;
     }
 
-    if (deliveryType == "delivery" && address.text.isEmpty) {
+    // VALIDATION
+    if (itemController.text.isEmpty ||
+        name.text.isEmpty ||
+        contact.text.isEmpty) {
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Complete all fields")),
+      );
+      return;
+    }
+
+    if (method == "delivery" && address.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Address required")),
       );
@@ -41,20 +85,24 @@ class _DeliveryPageState extends State<DeliveryPage> {
         .collection('delivery_requests')
         .add({
       'reportId': widget.report['id'],
-      'userId': widget.report['userId'],
+      'userId': FirebaseAuth.instance.currentUser!.uid,
+
+      'itemDescription': itemController.text,
       'recipientName': name.text,
       'contactNumber': contact.text,
-      'deliveryAddress': deliveryType == "delivery"
-          ? address.text
-          : "PICKUP",
-      'itemDescription': widget.report['itemDescription'],
-      'deliveryType': deliveryType,
-      'idImageUrl': "", // 🔥 for now empty (can upgrade later)
+      'deliveryType': method,
+      'deliveryAddress': method == "delivery" ? address.text : "PICKUP",
+
       'status': 'pending',
       'createdAt': FieldValue.serverTimestamp(),
     });
 
-    setState(() => isLoading = false);
+    if (!mounted) return;
+
+    setState(() {
+      isLoading = false;
+      existingStatus = 'pending'; // update UI instantly
+    });
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text("Request Sent ✅")),
@@ -69,39 +117,43 @@ class _DeliveryPageState extends State<DeliveryPage> {
     return Scaffold(
       appBar: AppBar(title: const Text("Delivery Request")),
 
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
 
-            // ITEM INFO
-            Card(
-              child: ListTile(
-                title: Text(widget.report['itemDescription']),
-                subtitle: Text("Status: Approved"),
+            // 📦 ITEM
+            TextField(
+              controller: itemController,
+              decoration: const InputDecoration(
+                labelText: "Item Description",
               ),
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 15),
 
-            // DELIVERY TYPE
-            Row(
+            // 🚚 METHOD
+            Column(
               children: [
-                Expanded(
-                  child: RadioListTile(
-                    title: const Text("Delivery"),
-                    value: "delivery",
-                    groupValue: deliveryType,
-                    onChanged: (v) => setState(() => deliveryType = v!),
-                  ),
+                RadioListTile<String>(
+                  value: "delivery",
+                  groupValue: method,
+                  onChanged: (value) {
+                    setState(() {
+                      method = value!;
+                    });
+                  },
+                  title: const Text("Delivery"),
                 ),
-                Expanded(
-                  child: RadioListTile(
-                    title: const Text("Pick-up"),
-                    value: "pickup",
-                    groupValue: deliveryType,
-                    onChanged: (v) => setState(() => deliveryType = v!),
-                  ),
+                RadioListTile<String>(
+                  value: "pickup",
+                  groupValue: method,
+                  onChanged: (value) {
+                    setState(() {
+                      method = value!;
+                    });
+                  },
+                  title: const Text("Pick-up"),
                 ),
               ],
             ),
@@ -116,20 +168,40 @@ class _DeliveryPageState extends State<DeliveryPage> {
               decoration: const InputDecoration(labelText: "Contact Number"),
             ),
 
-            if (deliveryType == "delivery")
+            if (method == "delivery")
               TextField(
                 controller: address,
                 decoration: const InputDecoration(labelText: "Address"),
               ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 25),
 
-            ElevatedButton(
-              onPressed: isLoading ? null : submit,
-              child: isLoading
-                  ? const CircularProgressIndicator()
-                  : const Text("Submit Request"),
-            )
+            // 🔥 BUTTON LOGIC (FIXED)
+            if (loadingStatus)
+              const CircularProgressIndicator()
+            else if (existingStatus != null)
+              ElevatedButton(
+                onPressed: null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.grey,
+                ),
+                child: Text(
+                  existingStatus == 'pending'
+                      ? "Request Pending"
+                      : existingStatus == 'on_the_way'
+                      ? "On The Way 🚚"
+                      : existingStatus == 'delivered'
+                      ? "Delivered ✅"
+                      : existingStatus!,
+                ),
+              )
+            else
+              ElevatedButton(
+                onPressed: isLoading ? null : submit,
+                child: isLoading
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text("Submit Request"),
+              ),
           ],
         ),
       ),

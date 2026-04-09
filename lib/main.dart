@@ -11,7 +11,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
 
-  await FirebaseAuth.instance.signOut();
+  // ❌ REMOVE THIS (causes issues)
+  // await FirebaseAuth.instance.signOut();
 
   runApp(const MyApp());
 }
@@ -24,14 +25,19 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'TransitRestore',
-
       theme: ThemeData.dark(),
 
-      home: const SignInPage(), //ALWAYS START HERE
+      home: const SignInPage(),
 
       routes: {
         '/home': (context) => const HomeScreen(),
+
+        // ✅ USER REPORT PAGE
         '/pending': (context) => const WaitingPage(),
+
+        // ✅ DELIVERY PAGE (IMPORTANT ADD)
+        '/waiting': (context) => const WaitingPage(),
+
         '/profile': (context) => const UserProfile(),
       },
     );
